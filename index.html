@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>наряди ёлку</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2a0f1f;font-family:Georgia,serif;color:#fdf3dc}
+canvas{display:block;touch-action:manipulation}
+#t{transition:opacity 1.2s;position:fixed;left:0;right:0;bottom:6vh;padding:0 24px;text-align:center;font-size:21px;line-height:1.5;pointer-events:none}
+#term{position:fixed;inset:0;z-index:2;box-sizing:border-box;padding:28vh 24px 0;background:#120810;font:15px/2 Menlo,Consolas,monospace;color:#8dffb0;white-space:pre-wrap;transition:opacity .8s}
+</style>
+</head>
+<body>
+<div id="term"></div>
+<canvas></canvas>
+<div id="t">Я очень скучаю. Тут для тебя подарок,<br>нажми на него</div>
+<script>
+// Свои слова для финала
+const WISH = 'С Новым годом, родная 🤍<br>Один год хорошо, а все следующие с тобой ещё лучше';
+const NEED = 15;
+let opened = 0, shown = false;
+const rnd = Math.random;
+// свет на фоне, хвоя и лампочки гирлянды
+const bokeh = Array.from({length: 22}, () => [rnd(), rnd(), 8 + rnd()*26, rnd()*7]);
+
+const cv = document.querySelector('canvas'), c = cv.getContext('2d'), t = document.getElementById('t');
+const snow = Array.from({length: 80}, () => [Math.random(), Math.random(), 1 + Math.random()*2]);
+let W, H, u;
+
+function resize() {
+  const d = devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight; u = Math.min(W / 100, H / 160);
+  cv.width = W*d; cv.height = H*d; cv.style.width = W+'px'; cv.style.height = H+'px';
+  c.setTransform(d, 0, 0, d, 0, 0);
+}
+// три яруса: [верх, низ, полуширина] в условных единицах от центра
+const TIERS = [[-55,-20,22],[-35,5,31],[-15,32,40]];
+// пиксельная ёлка: собирается из квадратиков P×P
+const P = 1.6, pixels = [], bulbs = [];
+const GREENS = ['#0c3b2a','#12533a','#1b6b48','#27855a','#3aa06d'];
+[...TIERS].reverse().forEach(([top, bot, w]) => {
+  for (let y = top; y <= bot; y += P) {
+    const q = (y - top)/(bot - top), half = w*q + (Math.round(y/P) % 3)*1.1;
+    for (let x = -Math.round(half/P)*P; x <= half; x += P) {
+      let shade = 2 + (x < 0 ? 1 : -1) + (rnd()*3 | 0) - 1;
+      if (q > .86) shade = rnd() < .5 ? 0 : 1;          // тень под ярусом
+      if (q > .93 && rnd() < .35) continue;             // рваный край веток
+      pixels.push([x, y, GREENS[Math.max(0, Math.min(4, shade))]]);
+    }
+  }
+  for (let i = 0; i <= 8; i++) {
+    const q = i/8, k = .58 + q*.3;
+    bulbs.push([(q*2 - 1)*w*k*.88, top + (bot - top)*k + Math.sin(q*Math.PI)*3]);
+  }
+});
+const snap = v => Math.round(v/P)*P;
+function tree(now) {
+  c.fillStyle = '#5a3621'; c.fillRect(-4.8, 32, 9.6, 11.2);
+  c.fillStyle = '#3f2415'; c.fillRect(1.6, 32, 3.2, 11.2);
+  pixels.forEach(([x, y, col]) => { c.fillStyle = col; c.fillRect(x - P/2, y - P/2, P + .1, P + .1); });
+  bulbs.forEach(([x, y], i) => {
+    const h = (32 - y)/87;                              // 0 внизу, 1 наверху
+    const age = (now - opened)/1000 - 1 - h*3.5;
+    if (age < 0) return;
+    c.globalAlpha = Math.min(1, age*2) * (.7 + .3*Math.sin(now/280 + i));
+    const col = ['#ff5d73','#ffd166','#6fd3ff','#c99bff','#7dffb0'][i % 5];
+    c.shadowColor = col; c.shadowBlur = 16; c.fillStyle = col;
+    c.fillRect(snap(x) - P, snap(y) - P, P*2, P*2);
+  });
+  c.globalAlpha = 1; c.shadowBlur = 0;
+}
+function gift(now) {
+  const p = 1 + Math.sin(now/450)*.04;
+  c.scale(p, p); c.shadowColor = '#ffd27a'; c.shadowBlur = 30;
+  c.fillStyle = '#8e1f3d'; c.fillRect(-22, -14, 44, 36);
+  c.shadowBlur = 0; c.fillStyle = '#a92a4c'; c.fillRect(-25, -22, 50, 10);
+  c.fillStyle = '#ffd27a'; c.fillRect(-4, -22, 8, 44);
+  c.strokeStyle = '#ffd27a'; c.lineWidth = 3;
+  [-1, 1].forEach(d => { c.beginPath(); c.ellipse(d*8, -27, 8, 5, d*.4, 0, 7); c.stroke(); });
+}
+const onTree = (x, y) => TIERS.some(([top, bot, w]) => y > top && y < bot && Math.abs(x) < w*(y-top)/(bot-top));
+
+function draw(now) {
+  c.clearRect(0, 0, W, H);
+  bokeh.forEach(([x, y, r, f]) => {
+    const g = c.createRadialGradient(x*W, y*H, 0, x*W, y*H, r);
+    g.addColorStop(0, `rgba(255,205,130,${.1 + .08*Math.sin(now/1100 + f)})`); g.addColorStop(1, 'rgba(255,205,130,0)');
+    c.fillStyle = g; c.fillRect(x*W - r, y*H - r, r*2, r*2);
+  });
+  c.fillStyle = 'rgba(255,255,255,.55)';
+  snow.forEach(s => {
+    s[1] = (s[1] + s[2]*.0005) % 1;
+    c.beginPath(); c.arc(s[0]*W, s[1]*H, s[2], 0, 7); c.fill();
+  });
+  c.save(); c.translate(W/2, H*.45); c.scale(u, u);
+  if (!opened) { gift(now); c.restore(); requestAnimationFrame(draw); return; }
+  c.globalAlpha = Math.min(1, (now - opened)/1800);
+  tree(now);
+  const shine = Math.max(0, Math.min(1, ((now - opened)/1000 - 5)/1.2));
+  if (shine === 1 && !shown) { shown = true; t.style.opacity = 0; setTimeout(() => { t.innerHTML = WISH; t.style.opacity = 1; }, 600); }
+  c.shadowColor = '#ffd27a'; c.shadowBlur = shine*(45 + Math.sin(now/300)*10);
+  c.fillStyle = shine > .3 ? '#ffe29a' : '#6d4a52';
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = i*Math.PI/5, r = i % 2 ? 3 : 7;
+    c.lineTo(Math.sin(a)*r, -58 - Math.cos(a)*r);
+  }
+  c.fill(); c.restore();
+  requestAnimationFrame(draw);
+}
+addEventListener('pointerdown', e => {
+  if (!opened) { opened = performance.now(); t.innerHTML = ''; }
+});
+addEventListener('resize', resize);
+resize(); requestAnimationFrame(draw);
+
+// строки терминала: меняй на свои
+const LINES = ['> print("скучаю по тебе")', 'скучаю по тебе', '> найти_самую_любимую()', 'найдена: это ты 🤍', '> отправить_подарок()'];
+const term = document.getElementById('term');
+const all = LINES.join('\n');
+let n = 0;
+const typing = setInterval(() => {
+  term.textContent = [...all].slice(0, ++n).join('') + '▌';
+  if (n >= [...all].length) {
+    clearInterval(typing);
+    setTimeout(() => { term.style.opacity = 0; term.style.pointerEvents = 'none'; }, 1200);
+  }
+}, 55);
+term.addEventListener('pointerdown', e => e.stopPropagation());
+</script>
+</body>
+</html>
